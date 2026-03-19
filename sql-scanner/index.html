@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL Injection Scanner - Educational Project</title>
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔒 SQL Injection Scanner</h1>
+            <p>Educational Cybersecurity Project</p>
+        </header>
+
+        <div class="warning">
+            ⚠️ <strong>Legal Notice:</strong> Use this tool ONLY on systems you own or have explicit written permission to test. Unauthorized security testing is illegal in most jurisdictions.
+        </div>
+
+        <div class="card">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab(event, 'form-tab')">📋 Form Scanner</button>
+                <button class="tab-btn" onclick="switchTab(event, 'api-tab')">🔌 API Scanner</button>
+            </div>
+
+            <!-- FORM SCANNER TAB -->
+            <div id="form-tab" class="tab-content active">
+                <form id="formScannerForm" onsubmit="handleFormSubmit(event)">
+                    <input type="hidden" name="mode" value="form">
+
+                    <div class="info-box">
+                        <h3>How it works:</h3>
+                        <ul>
+                            <li>Enter the URL of a website with forms you own or have permission to test</li>
+                            <li>The scanner will automatically find all forms on the page</li>
+                            <li>It will test each form field with SQL injection payloads</li>
+                            <li>Results show potential vulnerabilities (Critical, High, Medium) or Safe status</li>
+                        </ul>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="url">Website URL *</label>
+                        <input type="url" id="url" name="url" placeholder="https://example.com" required>
+                        <small>Enter the complete URL including http:// or https://</small>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="submit">🔍 Scan for Vulnerabilities</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- API SCANNER TAB -->
+            <div id="api-tab" class="tab-content">
+                <form id="apiScannerForm" onsubmit="handleApiSubmit(event)">
+                    <input type="hidden" name="mode" value="api">
+
+                    <div class="info-box">
+                        <h3>How it works:</h3>
+                        <ul>
+                            <li>Enter your API endpoint URL</li>
+                            <li>Choose the HTTP method (GET, POST, PUT, DELETE)</li>
+                            <li>Provide a JSON body with parameters to test</li>
+                            <li>The scanner will inject SQL payloads and analyze responses</li>
+                        </ul>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="api_url">API Endpoint *</label>
+                        <input type="url" id="api_url" name="api_url" placeholder="https://api.example.com/login" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="api_method">HTTP Method *</label>
+                        <select id="api_method" name="api_method" required>
+                            <option value="GET">GET</option>
+                            <option value="POST" selected>POST</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="api_body">JSON Body *</label>
+                        <textarea id="api_body" name="api_body" placeholder='{"username": "admin", "password": "test"}' required></textarea>
+                        <small>Enter valid JSON with parameters to test for SQL injection</small>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="submit">🔍 Scan API Endpoint</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- RESULTS SECTION -->
+            <div id="results-section" style="display: none; margin-top: 30px;">
+                <div class="results">
+                    <h2 style="margin-bottom: 20px; color: #212529;">Scan Results</h2>
+                    
+                    <div class="result-stats" id="result-stats">
+                        <!-- Results stats will be populated here -->
+                    </div>
+
+                    <div id="result-items" style="margin-top: 20px;">
+                        <!-- Result items will be populated here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>🔐 SQL Injection Scanner v1.0 | Educational Use Only | Use Responsibly</p>
+            <p style="margin-top: 10px; font-size: 0.85em;">Always get written permission before testing any system you don't own.</p>
+        </footer>
+    </div>
+
+    <script>
+        // Switch tabs functionality
+        function switchTab(event, tabName) {
+            event.preventDefault();
+            
+            const tabs = document.querySelectorAll('.tab-content');
+            tabs.forEach(tab => tab.classList.remove('active'));
+
+            const buttons = document.querySelectorAll('.tab-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // Timer variables
+        let scanStartTime = null;
+        let timerInterval = null;
+
+        function showLoading() {
+            const resultsSection = document.getElementById('results-section');
+            const resultItems = document.getElementById('result-items');
+            
+            scanStartTime = Date.now();
+            resultItems.innerHTML = `
+                <div style="text-align: center; padding: 40px; color: #667eea;">
+                    <p>🔍 Scanning... Please wait</p>
+                    <p id="timer" style="font-size: 1.2em; font-weight: bold; margin-top: 10px;">
+                        ⏱️  Time elapsed: <span id="timer-count">0</span>s
+                    </p>
+                </div>
+            `;
+            resultsSection.style.display = 'block';
+            
+            timerInterval = setInterval(function() {
+                const elapsed = Math.floor((Date.now() - scanStartTime) / 1000);
+                document.getElementById('timer-count').textContent = elapsed;
+            }, 100);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+            }
+        }
+
+        // Handle form submission
+        function handleFormSubmit(event) {
+            event.preventDefault();
+            const url = document.getElementById('url').value;
+            
+            if (!url) {
+                displayResults([{type: 'error', msg: '❌ URL is required'}]);
+                return;
+            }
+
+            showLoading();
+
+            const formData = new FormData();
+            formData.append('mode', 'form');
+            formData.append('url', url);
+
+            fetch('/api/scan', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    displayResults(data.results || []);
+                } else {
+                    displayResults([{type: 'error', msg: '❌ ' + (data.error || 'Unknown error')}]);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                displayResults([{type: 'error', msg: '❌ Error: ' + error.message}]);
+            });
+        }
+
+        // Handle API submission
+        function handleApiSubmit(event) {
+            event.preventDefault();
+            
+            const apiUrl = document.getElementById('api_url').value;
+            const apiMethod = document.getElementById('api_method').value;
+            const apiBody = document.getElementById('api_body').value;
+            
+            if (!apiUrl) {
+                displayResults([{type: 'error', msg: '❌ API URL is required'}]);
+                return;
+            }
+            
+            if (!apiBody) {
+                displayResults([{type: 'error', msg: '❌ JSON body is required'}]);
+                return;
+            }
+
+            try {
+                JSON.parse(apiBody);
+            } catch (e) {
+                displayResults([{type: 'error', msg: '❌ Invalid JSON format'}]);
+                return;
+            }
+
+            showLoading();
+
+            const formData = new FormData();
+            formData.append('mode', 'api');
+            formData.append('api_url', apiUrl);
+            formData.append('api_method', apiMethod);
+            formData.append('api_body', apiBody);
+
+            fetch('/api/scan', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    displayResults(data.results || []);
+                } else {
+                    displayResults([{type: 'error', msg: '❌ ' + (data.error || 'Unknown error')}]);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                displayResults([{type: 'error', msg: '❌ Error: ' + error.message}]);
+            });
+        }
+
+        // Display results function
+        function displayResults(results) {
+            stopTimer();
+            
+            if (results && results.length > 0) {
+                const resultsSection = document.getElementById('results-section');
+                const resultStats = document.getElementById('result-stats');
+                const resultItems = document.getElementById('result-items');
+                
+                // Count results by type
+                const counts = {
+                    critical: results.filter(r => r.type === 'critical').length,
+                    high: results.filter(r => r.type === 'high').length,
+                    medium: results.filter(r => r.type === 'medium').length,
+                    safe: results.filter(r => r.type === 'safe').length,
+                    error: results.filter(r => r.type === 'error').length,
+                    info: results.filter(r => r.type === 'info').length
+                };
+
+                // Build stats HTML
+                let statsHTML = '';
+                if (counts.critical > 0) {
+                    statsHTML += `<div class="stat-box critical-count"><div class="count">${counts.critical}</div><div class="label">Critical Issues</div></div>`;
+                }
+                if (counts.high > 0) {
+                    statsHTML += `<div class="stat-box high-count"><div class="count">${counts.high}</div><div class="label">High Issues</div></div>`;
+                }
+                if (counts.medium > 0) {
+                    statsHTML += `<div class="stat-box medium-count"><div class="count">${counts.medium}</div><div class="label">Medium Issues</div></div>`;
+                }
+                if (counts.safe > 0) {
+                    statsHTML += `<div class="stat-box safe-count"><div class="count">${counts.safe}</div><div class="label">Safe Fields</div></div>`;
+                }
+
+                if (statsHTML) {
+                    resultStats.innerHTML = statsHTML;
+                }
+
+                // Build result items HTML
+                let itemsHTML = '';
+                results.forEach(result => {
+                    itemsHTML += `<div class="result-item ${result.type}">
+                        <span class="status-badge ${result.type}">${result.type.toUpperCase()}</span>
+                        <span>${result.msg}</span>
+                    </div>`;
+                });
+
+                resultItems.innerHTML = itemsHTML;
+                resultsSection.style.display = 'block';
+                
+                // Scroll to results
+                setTimeout(() => {
+                    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 100);
+            }
+        }
+
+        // Validate JSON in real-time
+        const jsonInput = document.getElementById('api_body');
+        if (jsonInput) {
+            jsonInput.addEventListener('blur', function() {
+                try {
+                    JSON.parse(this.value);
+                    this.style.borderColor = '#28a745';
+                } catch (e) {
+                    this.style.borderColor = '#dc3545';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
